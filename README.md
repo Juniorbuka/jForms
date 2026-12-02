@@ -18,6 +18,7 @@ Build forms with clean Blade/HTML markup, define validation rules securely on th
 - 🍯 **Honeypot Protection** — Invisible trap field (`website`) to quietly drop automated bot submissions without annoying users with CAPTCHA.
 - 🚦 **Dual-Tier Rate Limiting** — Configurable per-IP rate limiting (e.g., 10 requests / min) plus global form rate limiting (e.g., 120 requests / min) to defend against botnets.
 - 🧹 **Strict Allowlist & XSS Sanitization** — Only fields explicitly defined in server-side rules are accepted. Unlisted fields are discarded, and string values are sanitized before storage.
+- 🔔 **Server-Side Submission Event** — The native Evolution CMS `OnJFormsSubmission` plugin event fires after a response is saved, ready for email, SMS, Telegram, and other integrations.
 - ⚡ **Zero-Dependency Vanilla JS** — Lightweight client script (`jforms.min.js`, ~3 KB) with automatic background token prefetching and event hooks (`jforms:success`, `jforms:error`).
 - 📊 **Manager Administration Module** — View, search, filter, and manage submissions in the Evolution CMS Manager. Automatically adopts **Evo UI** styling if installed.
 
@@ -151,6 +152,20 @@ document.addEventListener('jforms:error', function (event) {
     console.error('Submission error:', event.detail.message, 'Status:', event.detail.status);
 });
 ```
+
+## Server-Side Evolution CMS Event
+
+The package migration registers the native `OnJFormsSubmission` plugin event. It runs only after a response has been saved and exposes `$responseId`, `$formKey`, `$formName`, and the validated/sanitized `$data` to subscribed plugins:
+
+```php
+// In an Evolution CMS plugin subscribed to OnJFormsSubmission:
+if ($formKey === 'contact-us') {
+    $phone = $data['phone'] ?? '';
+    // Send an email, SMS, Telegram message, or trigger another integration.
+}
+```
+
+Subscribe a plugin to **OnJFormsSubmission** in the Manager's plugin events. The event is available for both config-driven forms and forms submitted through `submitDefinition()`.
 
 ---
 

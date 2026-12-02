@@ -145,13 +145,20 @@ class SubmissionService
             'created_at' => now(),
         ];
         try {
-            DB::table('jforms_responses')->insert($response);
+            $responseId = (int) DB::table('jforms_responses')->insertGetId($response);
         } catch (QueryException $exception) {
             if (DB::table('jforms_responses')->where('form_key', $formKey)->where('submission_token_hash', $tokenHash)->exists()) {
                 throw new HttpException(419, 'This form token has already been used. Reload the form and try again.');
             }
             throw $exception;
         }
+
+        evo()->invokeEvent('OnJFormsSubmission', [
+            'responseId' => $responseId,
+            'formKey' => $formKey,
+            'formName' => $formName,
+            'data' => $data,
+        ]);
 
         return [
             'message' => (string) ($options['success_message'] ?? 'Дякуємо! Дані надіслано.'),

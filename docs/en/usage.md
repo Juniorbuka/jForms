@@ -140,6 +140,20 @@ document.addEventListener('jforms:error', (event) => {
 
 `Swal.fire()` is an example using SweetAlert2. For Toastify, Notyf, or another library, replace it with that library's notification method. Load the library and your listener separately; jForms does not add third-party dependencies.
 
+### Evolution CMS server-side event
+
+The package migration registers the native `OnJFormsSubmission` plugin event. It runs only after a response is saved and exposes `$responseId`, `$formKey`, `$formName`, and validated/sanitized `$data` to the plugin:
+
+```php
+// In an Evolution CMS plugin subscribed to OnJFormsSubmission:
+if ($formKey === 'contact') {
+    $phone = $data['phone'] ?? '';
+    // Send an email, SMS, Telegram message, or trigger another integration.
+}
+```
+
+Subscribe a plugin to `OnJFormsSubmission` in the Manager. The event works for both config-driven forms and forms submitted through `submitDefinition()`.
+
 ## 5. Protection and response behavior
 
 - **CSRF:** the endpoint runs in the `web` middleware group. The form must include `@csrf`; send its token as `X-CSRF-TOKEN`.
