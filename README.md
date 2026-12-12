@@ -16,7 +16,7 @@ Build forms with clean Blade/HTML markup, define validation rules securely on th
 
 - 🛡️ **Signed One-Time CSRF Tokens** — Every submission requires a cryptographic token signed with HMAC-SHA256 (`UUID + timestamp + signature`). Once used, the token hash is permanently recorded to prevent replay attacks and race conditions.
 - 🍯 **Honeypot Protection** — Invisible trap field (`website`) to quietly drop automated bot submissions without annoying users with CAPTCHA.
-- 🚦 **Dual-Tier Rate Limiting** — Configurable per-IP rate limiting (e.g., 10 requests / min) plus global form rate limiting (e.g., 120 requests / min) to defend against botnets.
+- 🚦 **Dual-Tier Rate Limiting** — Per-IP request limits (invalid requests count) plus a global limit on stored submissions, so invalid traffic cannot consume the form-wide quota.
 - 🧹 **Strict Allowlist & XSS Sanitization** — Only fields explicitly defined in server-side rules are accepted. Unlisted fields are discarded, and string values are sanitized before storage.
 - 🔔 **Server-Side Submission Event** — The native Evolution CMS `OnJFormsSubmission` plugin event fires after a response is saved, ready for email, SMS, Telegram, and other integrations.
 - ⚡ **Zero-Dependency Vanilla JS** — Lightweight client script (`jforms.min.js`, ~3 KB) with automatic background token prefetching and event hooks (`jforms:success`, `jforms:error`).
@@ -45,8 +45,10 @@ php artisan vendor:publish --tag=jforms-assets
 
 Publishing copies the default config to `core/custom/config/jevo/jforms.php` and the assets to `public/assets/modules/jforms/jforms.min.js`.
 
+During `php artisan migrate`, jForms creates a random 256-bit signing secret at `core/storage/app/jforms-token-secret` only when neither `APP_KEY` nor a configured `token_secret` is available. Existing keys are preserved and continue to take precedence. Keep this file in backups; replacing it invalidates tokens issued with it.
+
 > [!TIP]
-> **Token Secret Configuration:** Ensure `APP_KEY` is set in your `.env`, or configure `'token_secret' => 'your-secret-key'` in `config/jevo/jforms.php` for strong HMAC signing.
+> **Token Secret Configuration:** `APP_KEY` and `'token_secret'` in `config/jevo/jforms.php` remain supported. The install migration generates a package-specific secret when neither is configured; it never changes the global `APP_KEY`.
 
 ---
 
@@ -76,7 +78,7 @@ return [
             'rate_limit' => [
                 'attempts'              => 10,  // Max attempts per IP
                 'decay_seconds'         => 60,  // Per-IP window in seconds
-                'global_attempts'       => 120, // Max global attempts
+                'global_attempts'       => 120, // Max stored submissions per form
                 'global_decay_seconds'  => 60,  // Global window
             ],
             'max_payload_bytes' => 16384,
@@ -209,11 +211,11 @@ Route::middleware('web')->post('/api/quick-lead', function (Request $request, Su
 | `rules` | `array` | `[]` | Laravel validation rules. Only listed fields are accepted. |
 | `messages` | `array` | `[]` | Custom validation error messages |
 | `honeypot` | `string` | `'website'` | Field name that must be present and empty |
-| `rate_limit.attempts` | `int` | `10` | Max submissions per IP within window |
+| `rate_limit.attempts` | `int` | `10` | Max requests per IP within window; invalid requests count |
 | `rate_limit.decay_seconds` | `int` | `60` | Duration of per-IP window in seconds |
-| `rate_limit.global_attempts` | `int` | `120` | Max total submissions across all IPs |
+| `rate_limit.global_attempts` | `int` | `120` | Max stored submissions across all IPs |
 | `rate_limit.global_decay_seconds` | `int` | `60` | Duration of global window in seconds |
-| `max_payload_bytes` | `int` | `16384` | Max JSON payload size allowed (16 KB) |
+| `max_payload_bytes` | `int` | `16384` | Max request body size; inputs are also limited to 1,000 fields and 16 nesting levels |
 | `token_ttl_seconds` | `int` | `3600` | Expiration time for cryptographic tokens (1 hour) |
 
 ---
@@ -229,7 +231,7 @@ Route::middleware('web')->post('/api/quick-lead', function (Request $request, Su
 
 - 🛡️ **Одноразові підписані CSRF-токени** — Кожна відправка вимагає токен, підписаний HMAC-SHA256 (`UUID + timestamp + підпис`). Після використання хеш токена записується в БД, що повністю виключає повторні атаки та стан гонитви (race conditions).
 - 🍯 **Honeypot-захист** — Прихована пастка (`website`) для тихого відсікання автоматичних ботів без набридливих CAPTCHA.
-- 🚦 **Дворівневий Rate Limiting** — Незалежний ліміт на IP (наприклад, 10 спроб / хв) плюс загальний ліміт на всю форму (наприклад, 120 спроб / хв) для захисту від розподілених ботнетів.
+- 🚦 **Дворівневий Rate Limiting** — Ліміт запитів на IP (наприклад, 10 / хв; невалідні запити теж рахуються) плюс глобальний ліміт збережених відповідей форми (наприклад, 120 / хв).
 - 🧹 **Allowlist-валідація та очищення XSS** — У базу потрапляють лише поля, явно описані в правилах сервера. Зайві поля ігноруються, а текст очищається від небезпечних HTML-тегів (`strip_tags`).
 - ⚡ **Легкий Vanilla JS без залежностей** — Скрипт розміром ~3 KB (`jforms.min.js`) з фоновим prefetch токенів та подіями `jforms:success` і `jforms:error`.
 - 📊 **Модуль керування для менеджера** — Перегляд, пошук, фільтрація за датами та видалення відповідей в адмін-панелі Evolution CMS. Підтримує тему **Evo UI**.
@@ -244,6 +246,8 @@ php artisan migrate
 php artisan vendor:publish --tag=jforms-config
 php artisan vendor:publish --tag=jforms-assets
 ```
+
+Під час `php artisan migrate` jForms створить випадковий ключ підпису довжиною 256 біт у `core/storage/app/jforms-token-secret`, лише якщо немає ані `APP_KEY`, ані налаштованого `token_secret`. Наявні ключі зберігаються та мають пріоритет. Додайте цей файл до резервних копій: його заміна зробить недійсними токени, підписані ним.
 
 ## Ліцензія
 

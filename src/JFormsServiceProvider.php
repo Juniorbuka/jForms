@@ -11,6 +11,8 @@ class JFormsServiceProvider extends ServiceProvider
     {
         $base = dirname(__DIR__);
         $this->mergeConfigFrom($base . '/config/jforms.php', 'jevo.jforms');
+        $this->app->singleton(TokenService::class);
+        $this->app->singleton(SubmissionGuard::class);
         $this->app->singleton(SubmissionService::class);
         $this->app->registerRoutingModule(
             $this->app->getLocale() === 'en' ? 'Form responses' : 'Відповіді форм',

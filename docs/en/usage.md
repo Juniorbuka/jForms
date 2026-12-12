@@ -19,6 +19,8 @@ The configuration file is published to:
 core/custom/config/jevo/jforms.php
 ```
 
+During `php artisan migrate`, jForms creates a random 256-bit signing secret at `core/storage/app/jforms-token-secret` only when neither `APP_KEY` nor a configured `token_secret` is available. Existing keys are preserved and continue to take precedence. Keep this file in backups; replacing it invalidates tokens issued with it.
+
 If an older installation has `core/custom/config/jforms.php`, move its `forms` configuration into the new `jevo/jforms.php` file. The package temporarily supports the old path when the new file is absent.
 
 ## 2. Configure forms
@@ -63,9 +65,9 @@ Available settings:
 | `honeypot` | Name of the hidden anti-bot field. Defaults to `website`. |
 | `rate_limit.attempts` | Number of allowed attempts per IP address and form during the time window. Defaults to `10`. |
 | `rate_limit.decay_seconds` | Rate-limit window in seconds for per-IP limit. Defaults to `60`; values below `60` are raised to `60`. |
-| `rate_limit.global_attempts` | Maximum total attempts across all IPs combined. Defaults to `120`. |
+| `rate_limit.global_attempts` | Maximum stored submissions across all IPs combined. Invalid requests do not count. Defaults to `120`. |
 | `rate_limit.global_decay_seconds` | Window length in seconds for global limit. Defaults to `60`. |
-| `max_payload_bytes` | Maximum request size in bytes. Defaults to `16384` (16 KB). |
+| `max_payload_bytes` | Maximum request body size in bytes. Defaults to `16384` (16 KB). Inputs are also limited to 1,000 field entries and 16 nesting levels. |
 | `token_ttl_seconds` | Lifetime of the signed one-time token. Defaults to `3600` seconds; allowed range is 60 seconds to 24 hours. |
 
 Use standard Laravel validation rules. Fields absent from `rules` are discarded even if a browser submits them. A `name` change does not alter old responses; records retain the name saved at submission time.
@@ -157,13 +159,13 @@ Subscribe a plugin to `OnJFormsSubmission` in the Manager. The event works for b
 ## 5. Protection and response behavior
 
 - **CSRF:** the endpoint runs in the `web` middleware group. The form must include `@csrf`; send its token as `X-CSRF-TOKEN`.
-- **One-time token:** the server signs a random token with the application key and binds it to the form key and expiry. After a successful save, its hash is recorded under a unique database key; replay and parallel reuse are rejected. The JS obtains the next token after success.
+- **One-time token:** the server signs a random token with the configured or generated jForms signing key and binds it to the form key and expiry. After a successful save, its hash is recorded under a unique database key; replay and parallel reuse are rejected. The JS obtains the next token after success.
 - **AJAX:** the package script sends `Content-Type: application/json` and `Accept: application/json`. Standard HTML form submission is also supported as a fallback.
 - **Server-side allowlist:** only fields named in `rules` are validated and stored. Never build rules or form names from request input.
 - **Validation:** Laravel validates values before insertion and trims string values. Invalid data returns HTTP `422` with JSON validation errors.
 - **Honeypot:** the hidden field must be present and empty; a filled or missing field is rejected with HTTP `422`.
-- **Rate limiting:** attempts are limited independently by form and client IP. Exceeding the limit returns HTTP `429`. Invalid attempts also count toward the limit.
-- **Request size:** requests larger than `max_payload_bytes` are rejected with HTTP `413`.
+- **Rate limiting:** requests are limited independently by form and client IP; invalid attempts count toward this per-IP limit. The global limit counts only stored submissions after validation. Exceeding either limit returns HTTP `429`.
+- **Request size:** the submission middleware checks the declared and actual body size before controller parsing. Requests larger than `max_payload_bytes`, or with more than 1,000 field entries or 16 nesting levels, are rejected with HTTP `413`. Configure the web server and PHP body-size limits too.
 - **Storage:** only validated values are saved in the JSON `data` column of `jforms_responses`, along with the form key/name and timestamp. File uploads are not supported.
 - **Data privacy:** values are stored in the database as JSON and are not encrypted by jForms. Store only the information the site needs, restrict manager/database access, and remove records when they are no longer needed.
 

@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Jevo\JForms\SubmissionGuard;
 use Jevo\JForms\SubmissionService;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -29,7 +30,10 @@ class SubmissionController
     public function store(Request $request, string $form, SubmissionService $submissions): JsonResponse|RedirectResponse
     {
         $expectsJson = $request->isJson() || $request->expectsJson();
-        $input = $request->all();
+        $input = $request->attributes->get(SubmissionGuard::INPUT_ATTRIBUTE);
+        if (!is_array($input)) {
+            $input = $request->all();
+        }
         $result = $submissions->submit($form, $input, (string) $request->ip());
 
         if ($expectsJson) {
